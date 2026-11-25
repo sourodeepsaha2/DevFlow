@@ -1,0 +1,31 @@
+{
+  "name": "devflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DevFlow - Distributed Job Processing and Workflow Orchestration Platform",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev:backend": "npm --workspace=backend run dev",
+    "dev:frontend": "npm --workspace=frontend run dev",
+    "build:backend": "npm --workspace=backend run build",
+    "build:frontend": "npm --workspace=frontend run build",
+    "test:backend": "npm --workspace=backend run test",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "prisma:generate": "npm --workspace=backend run prisma:generate",
+    "prisma:migrate": "npm --workspace=backend run prisma:migrate"
+  },
+  "keywords": [
+    "distributed-systems",
+    "job-orchestration",
+    "bullmq",
+    "redis",
+    "prisma",
+    "express"
+  ],
+  "author": "",
+  "license": "ISC"
+}
