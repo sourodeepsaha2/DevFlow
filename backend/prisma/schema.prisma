@@ -16,6 +16,7 @@ enum JobStatus {
   COMPLETED
   FAILED
   RETRYING
+  CANCELLED
 }
 
 enum JobPriority {
@@ -67,12 +68,12 @@ model Job {
 
   logs           ExecutionLog[]
 
+  @@unique([userId, idempotencyKey])
   @@index([userId])
   @@index([status])
   @@index([priority])
   @@index([createdAt])
   @@index([userId, status])
-  @@index([idempotencyKey])
   @@map("jobs")
 }
 
