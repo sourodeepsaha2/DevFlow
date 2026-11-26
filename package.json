@@ -15,7 +15,9 @@
     "test:backend": "npm --workspace=backend run test",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
+    "prisma:validate": "npm --workspace=backend run prisma:validate",
     "prisma:generate": "npm --workspace=backend run prisma:generate",
+    "prisma:db:push": "npm --workspace=backend run prisma:db:push",
     "prisma:migrate": "npm --workspace=backend run prisma:migrate"
   },
   "keywords": [
