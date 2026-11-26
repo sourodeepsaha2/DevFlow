@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { healthRoutes } from './health.routes';
 import { authRoutes } from './auth.routes';
 import { jobRoutes } from './job.routes';
+import { monitoringRoutes } from './monitoring.routes';
 
 const router = Router();
 
@@ -13,6 +14,9 @@ router.use('/api/auth', authRoutes);
 
 // Job routes
 router.use('/api/jobs', jobRoutes);
+
+// Monitoring routes
+router.use('/api/monitoring', monitoringRoutes);
 
 // Base API index info
 router.get('/api', (_req, res) => {
@@ -29,9 +33,14 @@ router.get('/api', (_req, res) => {
       jobs: {
         create: 'POST /api/jobs',
         list: 'GET /api/jobs',
+        stats: 'GET /api/jobs/stats',
         getById: 'GET /api/jobs/:id',
         getLogs: 'GET /api/jobs/:id/logs',
         retry: 'POST /api/jobs/:id/retry',
+        cancel: 'POST /api/jobs/:id/cancel',
+      },
+      monitoring: {
+        stats: 'GET /api/monitoring/stats',
       },
     },
   });
