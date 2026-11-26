@@ -8,7 +8,9 @@
     "frontend"
   ],
   "scripts": {
+    "build": "npm run build:backend && npm run build:frontend",
     "dev:backend": "npm --workspace=backend run dev",
+    "worker": "npm --workspace=backend run worker",
     "dev:frontend": "npm --workspace=frontend run dev",
     "build:backend": "npm --workspace=backend run build",
     "build:frontend": "npm --workspace=frontend run build",
