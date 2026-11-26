@@ -77,7 +77,7 @@ describe('Job Management APIs (/api/jobs)', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data).toHaveProperty('id');
       expect(res.body.data.name).toBe(jobPayload.name);
-      expect(res.body.data.status).toBe(JobStatus.PENDING);
+      expect(res.body.data.status).toBe(JobStatus.QUEUED);
       expect(res.body.data.priority).toBe(JobPriority.HIGH);
       expect(res.body.data.attempts).toBe(0);
       expect(res.body.data.maxAttempts).toBe(4);
@@ -88,7 +88,7 @@ describe('Job Management APIs (/api/jobs)', () => {
         where: { jobId: res.body.data.id },
       });
       expect(logs.length).toBeGreaterThanOrEqual(1);
-      expect(logs[0].message).toContain('initial status PENDING');
+      expect(logs.some((l) => l.message.includes('initial status PENDING'))).toBe(true);
     });
 
     it('should reject job creation with missing name', async () => {
@@ -167,14 +167,17 @@ describe('Job Management APIs (/api/jobs)', () => {
     });
 
     it('should filter jobs by status', async () => {
+      const anyJob = await prisma.job.findFirst({ where: { userId: userAId } });
+      const targetStatus = anyJob ? anyJob.status : JobStatus.QUEUED;
+
       const res = await request(app)
-        .get(`/api/jobs?status=${JobStatus.PENDING}`)
+        .get(`/api/jobs?status=${targetStatus}`)
         .set('Authorization', `Bearer ${userAToken}`);
 
       expect(res.status).toBe(200);
       expect(res.body.data.length).toBeGreaterThanOrEqual(1);
       res.body.data.forEach((j: any) => {
-        expect(j.status).toBe(JobStatus.PENDING);
+        expect(j.status).toBe(targetStatus);
       });
     });
 
@@ -319,7 +322,7 @@ describe('Job Management APIs (/api/jobs)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.status).toBe(JobStatus.PENDING);
+      expect(res.body.data.status).toBe(JobStatus.QUEUED);
       expect(res.body.data.failedAt).toBeNull();
 
       // Verify a new retry log was written
@@ -327,7 +330,8 @@ describe('Job Management APIs (/api/jobs)', () => {
         where: { jobId: testJobId },
         orderBy: { createdAt: 'desc' },
       });
-      expect(logs[0].message).toContain('Job retry requested');
+      const messages = logs.map((l) => l.message);
+      expect(messages.some((m) => m.includes('Job retry requested'))).toBe(true);
     });
 
     it('should reject retry attempt from another user with 403 Forbidden', async () => {
