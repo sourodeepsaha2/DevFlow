@@ -20,6 +20,33 @@ const envSchema = z.object({
   REDIS_PORT: z.string().transform((val) => parseInt(val, 10)).default('6379'),
   REDIS_PASSWORD: z.string().optional().default(''),
 
+  // Queue and Worker configuration
+  QUEUE_NAME: z.string().default('devflow-jobs'),
+  WORKER_CONCURRENCY: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .default('5'),
+  QUEUE_RETRY_BASE_DELAY_MS: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .default('2000'),
+  QUEUE_RETRY_MAX_DELAY_MS: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .default('30000'),
+  WORKER_LOCK_DURATION_MS: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .default('30000'),
+  WORKER_STALLED_INTERVAL_MS: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .default('15000'),
+  WORKER_MAX_STALLED_COUNT: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .default('2'),
+
   // Auth
   JWT_SECRET: z.string().min(16, 'JWT_SECRET should be at least 16 characters long').default('devflow_default_secret_key_32_chars!'),
 });

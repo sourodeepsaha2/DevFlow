@@ -5,7 +5,18 @@ export class JobController {
   async createJob(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const userId = req.user!.id;
-      const job = await jobService.createJob(userId, req.body);
+
+      // Extract idempotency key from body or header fallback
+      const headerKey =
+        (req.headers['idempotency-key'] as string | undefined) ||
+        (req.headers['x-idempotency-key'] as string | undefined);
+
+      const input = {
+        ...req.body,
+        idempotencyKey: req.body.idempotencyKey || headerKey || undefined,
+      };
+
+      const job = await jobService.createJob(userId, input);
 
       res.status(201).json({
         success: true,
@@ -72,6 +83,36 @@ export class JobController {
         success: true,
         message: 'Job retry scheduled successfully',
         data: job,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async cancelJob(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = req.user!.id;
+      const jobId = req.params.id as string;
+      const job = await jobService.cancelJob(userId, jobId);
+
+      res.status(200).json({
+        success: true,
+        message: 'Job cancelled successfully',
+        data: job,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getJobStats(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = req.user!.id;
+      const stats = await jobService.getJobStats(userId);
+
+      res.status(200).json({
+        success: true,
+        data: stats,
       });
     } catch (error) {
       next(error);

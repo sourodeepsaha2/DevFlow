@@ -3,6 +3,7 @@ import { env } from './config/env';
 import { logger } from './utils/logger';
 import { disconnectDatabase } from './config/database';
 import { disconnectRedis } from './config/redis';
+import { closeJobQueue } from './queues/job.queue';
 
 const server = app.listen(env.PORT, () => {
   logger.info(`DevFlow API server is running on port ${env.PORT} [${env.NODE_ENV}]`);
@@ -18,8 +19,8 @@ const gracefulShutdown = async (signal: string) => {
     logger.info('HTTP server closed');
 
     try {
-      // Disconnect Prisma and Redis
-      await Promise.all([disconnectDatabase(), disconnectRedis()]);
+      // Disconnect Prisma, Redis, and BullMQ Queue
+      await Promise.all([disconnectDatabase(), disconnectRedis(), closeJobQueue()]);
       logger.info('All connections cleanly terminated. Exiting.');
       process.exit(0);
     } catch (err) {

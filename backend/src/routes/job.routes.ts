@@ -27,6 +27,12 @@ router.get(
   (req, res, next) => jobController.listJobs(req, res, next)
 );
 
+// GET /api/jobs/stats — Retrieve aggregated job counts by status for user
+router.get(
+  '/stats',
+  (req, res, next) => jobController.getJobStats(req, res, next)
+);
+
 // GET /api/jobs/:id — Retrieve a specific job
 router.get(
   '/:id',
@@ -46,6 +52,13 @@ router.post(
   '/:id/retry',
   validate({ params: jobIdParamSchema }),
   (req, res, next) => jobController.retryJob(req, res, next)
+);
+
+// POST /api/jobs/:id/cancel — Cancel a pending, queued, or retrying job
+router.post(
+  '/:id/cancel',
+  validate({ params: jobIdParamSchema }),
+  (req, res, next) => jobController.cancelJob(req, res, next)
 );
 
 export const jobRoutes = router;
