@@ -4,20 +4,21 @@ DevFlow is a production-inspired, backend-heavy distributed job processing and w
 
 ---
 
-## Architecture Overview (Day 1 Foundation)
+## Architecture Overview
 
 ```
 [ Frontend: React + Vite + Tailwind ]
                |
-          HTTP / Proxy
+          HTTP / Proxy (5173 -> 5001)
                |
                v
-   [ Backend API Server: Express + TypeScript ]
-          |                      |
-     (Prisma ORM)             (ioredis)
-          |                      |
-          v                      v
-[ PostgreSQL 16 (Docker) ]   [ Redis 7 (Docker) ]
+   [ Backend API Server: Express + TypeScript (5001) ]
+     ├── Authentication (JWT + Bcrypt)
+     ├── Job Management (Validation, Transactions, Filtering)
+     ├── Execution Tracing & Logs
+     |
+     ├── (Prisma ORM) ───────────> [ PostgreSQL 16 (Docker: 5434) ]
+     └── (ioredis)   ───────────> [ Redis 7 (Docker: 6380) ]
 ```
 
 ### Day 1 Scope: Backend and Infrastructure Foundation
@@ -30,6 +31,15 @@ DevFlow is a production-inspired, backend-heavy distributed job processing and w
 - **Frontend Dashboard**: React + TypeScript + Tailwind CSS initial dashboard displaying system health metrics and latency.
 - **Docker Compose**: Containerized database and cache services with automated health checks.
 
+### Day 2 Scope: Core Job Management & Authentication
+- **Data Modeling**: Complete Prisma models for `User`, `Job`, and `ExecutionLog` with enums (`JobStatus`, `JobPriority`, `LogLevel`), indexes, and cascade deletion.
+- **Authentication**: JWT token issuance and verification, secure password hashing using `bcryptjs` (salt rounds: 10), and route-guard middleware (`authenticate`).
+- **Job Creation & Transactions**: `POST /api/jobs` creating `Job` records with status `PENDING` and logging the creation event within an atomic Prisma transaction.
+- **Job Retrieval & Scoping**: User-scoped queries preventing cross-tenant data access (returns `403 Forbidden` if another user attempts access).
+- **Filtering & Pagination**: `GET /api/jobs` supporting pagination (`page`, `limit`) and filtering by `status` and `priority`.
+- **Execution Logs**: `GET /api/jobs/:id/logs` providing granular audit logs for every lifecycle transition.
+- **Retry Eligibility**: `POST /api/jobs/:id/retry` validating failed status eligibility, resetting status to `PENDING` for re-queuing, and recording an execution log.
+
 ---
 
 ## Directory Structure
@@ -38,29 +48,46 @@ DevFlow is a production-inspired, backend-heavy distributed job processing and w
 devflow/
 ├── backend/
 │   ├── prisma/
-│   │   └── schema.prisma        # Prisma data models and database connection
+│   │   └── schema.prisma        # Models: User, Job, ExecutionLog
 │   ├── src/
 │   │   ├── config/
 │   │   │   ├── database.ts      # Prisma client singleton and health checks
 │   │   │   ├── env.ts           # Zod environment variable validation
 │   │   │   └── redis.ts         # Redis connection and health checks
 │   │   ├── controllers/
-│   │   │   └── health.controller.ts # Health check controller
+│   │   │   ├── auth.controller.ts # Registration and Login controllers
+│   │   │   ├── health.controller.ts # Health check controller
+│   │   │   └── job.controller.ts  # Job CRUD & retry controllers
 │   │   ├── middleware/
+│   │   │   ├── auth.middleware.ts   # JWT Bearer token authentication guard
 │   │   │   ├── error.middleware.ts  # Centralized error handler
-│   │   │   └── requestLogger.middleware.ts # HTTP request logger
+│   │   │   ├── requestLogger.middleware.ts # HTTP request logger
+│   │   │   └── validate.middleware.ts # Zod schema validation middleware
 │   │   ├── routes/
-│   │   │   ├── health.routes.ts # Health check route definition
+│   │   │   ├── auth.routes.ts   # Auth routes (/api/auth)
+│   │   │   ├── health.routes.ts # Health routes (/health)
+│   │   │   ├── job.routes.ts    # Job routes (/api/jobs)
 │   │   │   └── index.ts         # Main router aggregator
 │   │   ├── services/
-│   │   │   └── health.service.ts # System & dependency health probes
+│   │   │   ├── auth.service.ts  # Authentication business logic
+│   │   │   ├── health.service.ts # System & dependency health probes
+│   │   │   └── job.service.ts   # Job management business logic & transactions
+│   │   ├── types/
+│   │   │   └── express.d.ts     # Request.user type extensions
 │   │   ├── utils/
 │   │   │   ├── errors.ts        # AppError hierarchy
-│   │   │   └── logger.ts        # Structured logger
+│   │   │   ├── jwt.ts           # JWT sign and verify helpers
+│   │   │   ├── logger.ts        # Structured logger
+│   │   │   └── password.ts      # Password hashing & verification
+│   │   ├── validators/
+│   │   │   ├── auth.validator.ts # Zod schemas for register/login
+│   │   │   └── job.validator.ts  # Zod schemas for jobs and queries
 │   │   ├── app.ts               # Express application setup
 │   │   └── server.ts            # HTTP server bootstrap and graceful shutdown
 │   ├── tests/
-│   │   └── health.test.ts       # Supertest API & health check tests
+│   │   ├── auth.test.ts         # Auth registration, login, and error tests
+│   │   ├── health.test.ts       # Health endpoint & 404 tests
+│   │   └── job.test.ts          # Job creation, listing, retrieval, security & retry tests
 │   ├── package.json
 │   └── tsconfig.json            # Strict TypeScript configuration
 ├── frontend/
@@ -83,121 +110,265 @@ devflow/
 
 ---
 
-## Prerequisites
+## Environment Variables
 
-- **Node.js**: v20.x or v22.x LTS
-- **NPM**: v10.x+
-- **Docker & Docker Compose**: Docker Desktop running
+Configured in `.env` (or `.env.example` template):
+
+| Variable | Default Value | Description |
+| :--- | :--- | :--- |
+| `NODE_ENV` | `development` | Runtime environment (`development`, `production`, `test`) |
+| `PORT` | `5001` | Backend HTTP API server port |
+| `CORS_ORIGIN` | `http://localhost:5173` | Allowed CORS origins for frontend requests |
+| `DATABASE_URL` | `postgresql://devflow:devflow_password@localhost:5434/devflow?schema=public` | PostgreSQL connection URL |
+| `POSTGRES_PORT` | `5434` | Host port for PostgreSQL Docker container |
+| `REDIS_HOST` | `localhost` | Redis host |
+| `REDIS_PORT` | `6380` | Host port for Redis Docker container |
+| `JWT_SECRET` | `devflow_super_secret_jwt_key_for_development_32_bytes` | Secret key for signing and verifying JWT tokens (min 16 chars) |
+
+---
+
+## API Reference
+
+### 1. Authentication APIs
+
+#### Register User
+- **Endpoint**: `POST /api/auth/register`
+- **Request Body**:
+```json
+{
+  "email": "developer@devflow.io",
+  "password": "password123",
+  "name": "Jane Developer"
+}
+```
+- **Response (201 Created)**:
+```json
+{
+  "success": true,
+  "message": "User registered successfully",
+  "data": {
+    "user": {
+      "id": "c76a91d1-6782-4f3b-b9f1-d9a24ec081b2",
+      "email": "developer@devflow.io",
+      "name": "Jane Developer",
+      "createdAt": "2026-11-26T20:20:00.000Z"
+    },
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  }
+}
+```
+
+#### Login User
+- **Endpoint**: `POST /api/auth/login`
+- **Request Body**:
+```json
+{
+  "email": "developer@devflow.io",
+  "password": "password123"
+}
+```
+- **Response (200 OK)**:
+```json
+{
+  "success": true,
+  "message": "Login successful",
+  "data": {
+    "user": {
+      "id": "c76a91d1-6782-4f3b-b9f1-d9a24ec081b2",
+      "email": "developer@devflow.io",
+      "name": "Jane Developer",
+      "createdAt": "2026-11-26T20:20:00.000Z"
+    },
+    "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  }
+}
+```
+
+---
+
+### 2. Job Management APIs
+
+*All Job endpoints require the `Authorization: Bearer <token>` header.*
+
+#### Create a Job
+- **Endpoint**: `POST /api/jobs`
+- **Request Body**:
+```json
+{
+  "name": "Generate Monthly Report",
+  "payload": {
+    "reportType": "financial_summary",
+    "quarter": "Q4",
+    "year": 2026
+  },
+  "priority": "HIGH",
+  "maxAttempts": 3,
+  "scheduledAt": "2026-11-27T08:00:00.000Z"
+}
+```
+- **Response (201 Created)**:
+```json
+{
+  "success": true,
+  "message": "Job created successfully",
+  "data": {
+    "id": "fbd7721c-211c-4053-9e54-01ec2d64cc8d",
+    "userId": "c76a91d1-6782-4f3b-b9f1-d9a24ec081b2",
+    "name": "Generate Monthly Report",
+    "payload": {
+      "reportType": "financial_summary",
+      "quarter": "Q4",
+      "year": 2026
+    },
+    "status": "PENDING",
+    "priority": "HIGH",
+    "attempts": 0,
+    "maxAttempts": 3,
+    "scheduledAt": "2026-11-27T08:00:00.000Z",
+    "startedAt": null,
+    "completedAt": null,
+    "failedAt": null,
+    "idempotencyKey": null,
+    "createdAt": "2026-11-26T20:22:00.000Z",
+    "updatedAt": "2026-11-26T20:22:00.000Z"
+  }
+}
+```
+
+#### List Jobs (With Pagination & Filters)
+- **Endpoint**: `GET /api/jobs?page=1&limit=10&status=PENDING&priority=HIGH`
+- **Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "fbd7721c-211c-4053-9e54-01ec2d64cc8d",
+      "userId": "c76a91d1-6782-4f3b-b9f1-d9a24ec081b2",
+      "name": "Generate Monthly Report",
+      "payload": { "reportType": "financial_summary" },
+      "status": "PENDING",
+      "priority": "HIGH",
+      "attempts": 0,
+      "maxAttempts": 3,
+      "createdAt": "2026-11-26T20:22:00.000Z",
+      "updatedAt": "2026-11-26T20:22:00.000Z"
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "total": 1,
+    "totalPages": 1
+  }
+}
+```
+
+#### Get Specific Job
+- **Endpoint**: `GET /api/jobs/:id`
+- **Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": {
+    "id": "fbd7721c-211c-4053-9e54-01ec2d64cc8d",
+    "userId": "c76a91d1-6782-4f3b-b9f1-d9a24ec081b2",
+    "name": "Generate Monthly Report",
+    "payload": { "reportType": "financial_summary" },
+    "status": "PENDING",
+    "priority": "HIGH",
+    "attempts": 0,
+    "maxAttempts": 3,
+    "createdAt": "2026-11-26T20:22:00.000Z",
+    "updatedAt": "2026-11-26T20:22:00.000Z"
+  }
+}
+```
+
+#### Get Job Execution Logs
+- **Endpoint**: `GET /api/jobs/:id/logs`
+- **Response (200 OK)**:
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "a7ef48c7-51e1-4583-a161-2b65cbbf42e5",
+      "jobId": "fbd7721c-211c-4053-9e54-01ec2d64cc8d",
+      "level": "INFO",
+      "message": "Job created with initial status PENDING",
+      "metadata": {
+        "priority": "HIGH",
+        "maxAttempts": 3
+      },
+      "createdAt": "2026-11-26T20:22:00.000Z"
+    }
+  ]
+}
+```
+
+#### Retry a Failed Job
+- **Endpoint**: `POST /api/jobs/:id/retry`
+- **Note**: Only jobs in `FAILED` status are eligible for retry.
+- **Response (200 OK)**:
+```json
+{
+  "success": true,
+  "message": "Job retry scheduled successfully",
+  "data": {
+    "id": "fbd7721c-211c-4053-9e54-01ec2d64cc8d",
+    "status": "PENDING",
+    "failedAt": null,
+    "updatedAt": "2026-11-26T20:25:00.000Z"
+  }
+}
+```
 
 ---
 
 ## Setup & Running Locally
 
 ### 1. Start Infrastructure (PostgreSQL & Redis)
-
-Start the PostgreSQL and Redis containers in the background:
 ```bash
 docker compose up -d
-```
-
-Verify that the containers are running and healthy:
-```bash
 docker compose ps
 ```
 
-### 2. Install Monorepo Dependencies
-
+### 2. Install Dependencies & Sync Database
 ```bash
 npm install
-```
-
-### 3. Generate Prisma Client & Push Database Schema
-
-```bash
+npm run prisma:validate
 npm run prisma:generate
 npm run prisma:db:push
 ```
 
-### 4. Run the Backend API Server
-
-In development mode with auto-reload:
+### 3. Run Backend API Server
 ```bash
 npm run dev:backend
 ```
-The backend starts at `http://localhost:5001`.
+Server runs on: `http://localhost:5001` (Health endpoint: `http://localhost:5001/health`)
 
-### 5. Run the Frontend Dashboard
-
-In a separate terminal window:
+### 4. Run Frontend Dashboard
 ```bash
 npm run dev:frontend
 ```
-The frontend starts at `http://localhost:5173` and proxies requests to `http://localhost:5001`.
+Frontend runs on: `http://localhost:5173`
 
 ---
 
-## Verification & Testing
+## Testing
 
-### Health Check Endpoint
-
-Check the health status of the API, PostgreSQL, and Redis:
-```bash
-curl http://localhost:5001/health
-```
-
-Sample 200 OK Response:
-```json
-{
-  "status": "healthy",
-  "timestamp": "2026-11-25T15:33:49.896Z",
-  "uptime": 12.34,
-  "environment": "development",
-  "system": {
-    "nodeVersion": "v22.18.0",
-    "memoryUsageMB": {
-      "rss": 45.2,
-      "heapTotal": 24.5,
-      "heapUsed": 18.2
-    }
-  },
-  "services": {
-    "api": {
-      "status": "healthy",
-      "uptime": 12.34
-    },
-    "database": {
-      "status": "healthy",
-      "latencyMs": 4
-    },
-    "redis": {
-      "status": "healthy",
-      "latencyMs": 1
-    }
-  }
-}
-```
-    }
-  },
-  "services": {
-    "api": {
-      "status": "healthy",
-      "uptime": 12.34
-    },
-    "database": {
-      "status": "healthy",
-      "latencyMs": 4
-    },
-    "redis": {
-      "status": "healthy",
-      "latencyMs": 1
-    }
-  }
-}
-```
-
-### Running Backend Tests
-
-Run unit and integration tests with Vitest:
+Run all unit and integration tests across Auth, Jobs, and Health:
 ```bash
 npm run test:backend
+```
+
+**Test Output:**
+```
+ ✓ tests/health.test.ts (3 tests)
+ ✓ tests/auth.test.ts (7 tests)
+ ✓ tests/job.test.ts (18 tests)
+
+ Test Files  3 passed (3)
+      Tests  28 passed (28)
 ```
