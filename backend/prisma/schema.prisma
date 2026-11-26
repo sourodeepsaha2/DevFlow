@@ -9,6 +9,29 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum JobStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+enum JobPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum LogLevel {
+  INFO
+  WARN
+  ERROR
+  DEBUG
+}
+
 // User model for authentication and job ownership
 model User {
   id        String   @id @default(uuid())
@@ -18,5 +41,52 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  jobs      Job[]
+
   @@map("users")
+}
+
+// Job model representing an asynchronous background task
+model Job {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  payload        Json
+  status         JobStatus    @default(PENDING)
+  priority       JobPriority  @default(NORMAL)
+  attempts       Int          @default(0)
+  maxAttempts    Int          @default(3)
+  scheduledAt    DateTime?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  failedAt       DateTime?
+  idempotencyKey String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  logs           ExecutionLog[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([priority])
+  @@index([createdAt])
+  @@index([userId, status])
+  @@index([idempotencyKey])
+  @@map("jobs")
+}
+
+// ExecutionLog model storing job lifecycle events, execution traces, and errors
+model ExecutionLog {
+  id        String   @id @default(uuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  level     LogLevel @default(INFO)
+  message   String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([jobId])
+  @@index([createdAt])
+  @@map("execution_logs")
 }
