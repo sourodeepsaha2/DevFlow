@@ -366,6 +366,19 @@ npm run test:backend
 
 ---
 
+## Free Production Deployment (Vercel + Render)
+
+DevFlow is pre-configured for **100% free cloud deployment** with zero hosting fees:
+- **Frontend**: [Vercel](https://vercel.com) (Vite React SPA with rewrite rules in `vercel.json`)
+- **Backend API & Worker**: [Render](https://render.com) (Unified web service runner via `render.yaml`)
+- **Database**: [Neon](https://neon.tech) (Free serverless PostgreSQL)
+- **Redis Queue**: [Upstash](https://upstash.com) (Free serverless Redis with TLS)
+
+For complete step-by-step instructions with environment variable references and architecture diagrams, see:
+👉 **[DEPLOYMENT.md](file:///Users/sourodeepsaha/Desktop/DF/DEPLOYMENT.md)**
+
+---
+
 ## Known Limitations & Production Roadmap
 
 1. **Token Storage**:

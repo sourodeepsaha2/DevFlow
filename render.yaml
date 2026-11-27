@@ -1,0 +1,27 @@
+services:
+  # DevFlow Unified API Server & Background Worker
+  # Runs the Express API and the BullMQ Worker as independent processes
+  # inside a single free web service instance.
+  - type: web
+    name: devflow-api
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install && npm run db:generate && npm run build:backend
+    startCommand: npm --workspace=backend run render:start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: QUEUE_NAME
+        value: devflow-jobs
+      - key: WORKER_CONCURRENCY
+        value: "5"

@@ -16,6 +16,7 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url('DATABASE_URL must be a valid PostgreSQL connection URL'),
   
   // Redis configuration
+  REDIS_URL: z.string().optional(),
   REDIS_HOST: z.string().default('localhost'),
   REDIS_PORT: z.string().transform((val) => parseInt(val, 10)).default('6379'),
   REDIS_PASSWORD: z.string().optional().default(''),

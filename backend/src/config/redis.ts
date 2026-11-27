@@ -2,23 +2,36 @@ import Redis, { RedisOptions } from 'ioredis';
 import { env } from './env';
 import { logger } from '../utils/logger';
 
-const redisOptions: RedisOptions = {
-  host: env.REDIS_HOST,
-  port: env.REDIS_PORT,
-  password: env.REDIS_PASSWORD || undefined,
-  lazyConnect: true,
-  maxRetriesPerRequest: null,
-  enableReadyCheck: true,
-  retryStrategy(times) {
-    const delay = Math.min(times * 200, 3000);
-    return delay;
-  },
-};
+const redisOptions: RedisOptions = env.REDIS_URL
+  ? {
+      lazyConnect: true,
+      maxRetriesPerRequest: null,
+      enableReadyCheck: true,
+      retryStrategy(times) {
+        return Math.min(times * 200, 3000);
+      },
+      tls: env.REDIS_URL.startsWith('rediss://') ? { rejectUnauthorized: false } : undefined,
+    }
+  : {
+      host: env.REDIS_HOST,
+      port: env.REDIS_PORT,
+      password: env.REDIS_PASSWORD || undefined,
+      lazyConnect: true,
+      maxRetriesPerRequest: null,
+      enableReadyCheck: true,
+      retryStrategy(times) {
+        const delay = Math.min(times * 200, 3000);
+        return delay;
+      },
+    };
 
-export const redis = new Redis(redisOptions);
+export const redis = env.REDIS_URL
+  ? new Redis(env.REDIS_URL, redisOptions)
+  : new Redis(redisOptions);
 
 redis.on('connect', () => {
-  logger.info(`Redis connected successfully to ${env.REDIS_HOST}:${env.REDIS_PORT}`);
+  const target = env.REDIS_URL ? 'Redis URL endpoint' : `${env.REDIS_HOST}:${env.REDIS_PORT}`;
+  logger.info(`Redis connected successfully to ${target}`);
 });
 
 redis.on('ready', () => {

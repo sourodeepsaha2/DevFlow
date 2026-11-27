@@ -10,13 +10,20 @@ export const QUEUE_NAMES = {
  * BullMQ dedicated Redis connection options.
  * CRITICAL: maxRetriesPerRequest must be null as required by BullMQ to support blocking commands.
  */
-export const bullRedisConnection: ConnectionOptions = {
-  host: env.REDIS_HOST,
-  port: env.REDIS_PORT,
-  password: env.REDIS_PASSWORD || undefined,
-  maxRetriesPerRequest: null,
-  enableReadyCheck: false,
-};
+export const bullRedisConnection: ConnectionOptions = env.REDIS_URL
+  ? {
+      url: env.REDIS_URL,
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+      tls: env.REDIS_URL.startsWith('rediss://') ? { rejectUnauthorized: false } : undefined,
+    }
+  : {
+      host: env.REDIS_HOST,
+      port: env.REDIS_PORT,
+      password: env.REDIS_PASSWORD || undefined,
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+    };
 
 /**
  * Priority Mapping:

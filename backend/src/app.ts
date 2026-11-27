@@ -9,10 +9,34 @@ import { NotFoundError } from './utils/errors';
 export function createApp(): express.Application {
   const app = express();
 
-  // Middleware
+  // Middleware: Flexible CORS for production (supports comma-separated origins, wildcards, or *)
+  const rawCorsOrigin = env.CORS_ORIGIN || '*';
+  const allowedOrigins = rawCorsOrigin.split(',').map((o) => o.trim());
+
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin: (requestOrigin, callback) => {
+        // Allow requests with no origin (e.g., server-to-server, curl, health probes)
+        if (!requestOrigin || rawCorsOrigin === '*') {
+          return callback(null, true);
+        }
+
+        // Direct match or wildcard pattern match (e.g., *.vercel.app)
+        const isAllowed = allowedOrigins.some((origin) => {
+          if (origin === '*' || origin === requestOrigin) return true;
+          if (origin.includes('*')) {
+            const regex = new RegExp('^' + origin.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
+            return regex.test(requestOrigin);
+          }
+          return false;
+        });
+
+        if (isAllowed) {
+          callback(null, true);
+        } else {
+          callback(null, false);
+        }
+      },
       credentials: true,
     })
   );
