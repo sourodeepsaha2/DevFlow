@@ -114,7 +114,7 @@ If deploying manually:
    - **Region**: US-East / Oregon (closest to your DB)
    - **Build Command**:
      ```bash
-     npm install && npm run db:generate && npm run build:backend
+     npm install --include=dev && npm run prisma:generate && npm run build:backend
      ```
    - **Start Command**:
      ```bash
