@@ -6,36 +6,42 @@ import { errorHandler } from './middleware/error.middleware';
 import { appRouter } from './routes';
 import { NotFoundError } from './utils/errors';
 
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+export function isOriginAllowed(requestOrigin: string | undefined, rawCorsOrigin: string): boolean {
+  if (!requestOrigin) return true;
+
+  const trimmedRaw = rawCorsOrigin.trim();
+  if (!trimmedRaw || trimmedRaw === '*') return true;
+
+  const normalizedRequest = normalizeOrigin(requestOrigin);
+  const allowedOrigins = trimmedRaw
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  return allowedOrigins.some((origin) => {
+    if (origin === '*' || origin === normalizedRequest) return true;
+    if (origin.includes('*')) {
+      const regex = new RegExp('^' + origin.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
+      return regex.test(normalizedRequest);
+    }
+    return false;
+  });
+}
+
 export function createApp(): express.Application {
   const app = express();
 
-  // Middleware: Flexible CORS for production (supports comma-separated origins, wildcards, or *)
+  // Middleware: Flexible CORS for production (supports comma-separated origins, wildcards, trailing slashes, or *)
   const rawCorsOrigin = env.CORS_ORIGIN || '*';
-  const allowedOrigins = rawCorsOrigin.split(',').map((o) => o.trim());
 
   app.use(
     cors({
       origin: (requestOrigin, callback) => {
-        // Allow requests with no origin (e.g., server-to-server, curl, health probes)
-        if (!requestOrigin || rawCorsOrigin === '*') {
-          return callback(null, true);
-        }
-
-        // Direct match or wildcard pattern match (e.g., *.vercel.app)
-        const isAllowed = allowedOrigins.some((origin) => {
-          if (origin === '*' || origin === requestOrigin) return true;
-          if (origin.includes('*')) {
-            const regex = new RegExp('^' + origin.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$');
-            return regex.test(requestOrigin);
-          }
-          return false;
-        });
-
-        if (isAllowed) {
-          callback(null, true);
-        } else {
-          callback(null, false);
-        }
+        callback(null, isOriginAllowed(requestOrigin, rawCorsOrigin));
       },
       credentials: true,
     })
