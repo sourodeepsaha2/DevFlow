@@ -6,10 +6,12 @@ import { env } from '../config/env';
 
 export function errorHandler(
   err: Error,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: NextFunction
 ): void {
+  const requestIdField = req.requestId ? { requestId: req.requestId } : {};
+
   // 1. Operational AppErrors
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
@@ -19,6 +21,7 @@ export function errorHandler(
         statusCode: err.statusCode,
         details: err.details,
       },
+      ...requestIdField,
       ...(env.NODE_ENV === 'development' ? { stack: err.stack } : {}),
     });
     return;
@@ -38,6 +41,7 @@ export function errorHandler(
         statusCode: 400,
         details: formattedErrors,
       },
+      ...requestIdField,
       ...(env.NODE_ENV === 'development' ? { stack: err.stack } : {}),
     });
     return;
@@ -51,12 +55,14 @@ export function errorHandler(
         message: 'Invalid JSON payload received',
         statusCode: 400,
       },
+      ...requestIdField,
     });
     return;
   }
 
   // 4. Unexpected / Unhandled Errors
   logger.error('Unhandled internal error:', {
+    requestId: req.requestId,
     name: err.name,
     message: err.message,
     stack: err.stack,
@@ -68,6 +74,7 @@ export function errorHandler(
       message: env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
       statusCode: 500,
     },
+    ...requestIdField,
     ...(env.NODE_ENV === 'development' ? { stack: err.stack } : {}),
   });
 }

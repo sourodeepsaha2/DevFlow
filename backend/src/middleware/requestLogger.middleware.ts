@@ -8,7 +8,8 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
   res.on('finish', () => {
     const duration = Date.now() - start;
     const statusCode = res.statusCode;
-    const message = `${method} ${originalUrl} ${statusCode} - ${duration}ms`;
+    const correlationTag = req.requestId ? ` [req:${req.requestId.slice(0, 8)}]` : '';
+    const message = `${method} ${originalUrl} ${statusCode} - ${duration}ms${correlationTag}`;
 
     if (statusCode >= 500) {
       logger.error(message);
