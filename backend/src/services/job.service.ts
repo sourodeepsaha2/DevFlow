@@ -444,6 +444,42 @@ export class JobService {
 
     return stats;
   }
+
+  /**
+   * Permanently delete a job in a terminal state (COMPLETED, FAILED, CANCELLED) along with its logs.
+   */
+  async deleteJob(userId: string, jobId: string): Promise<{ id: string }> {
+    const job = await this.getJobById(userId, jobId);
+
+    const terminalStatuses: JobStatus[] = [
+      JobStatus.COMPLETED,
+      JobStatus.FAILED,
+      JobStatus.CANCELLED,
+    ];
+
+    if (!terminalStatuses.includes(job.status)) {
+      throw new BadRequestError(
+        `Cannot delete an active job with status '${job.status}'. Cancel the job or wait for completion first.`
+      );
+    }
+
+    // Best-effort removal from BullMQ history
+    try {
+      const bullJob = await jobQueue.getJob(jobId);
+      if (bullJob) {
+        await bullJob.remove();
+      }
+    } catch (queueErr) {
+      logger.warn(`Could not remove deleted job ${jobId} from BullMQ:`, queueErr);
+    }
+
+    await prisma.job.delete({
+      where: { id: jobId },
+    });
+
+    logger.info(`Job ${jobId} permanently deleted by user ${userId}`);
+    return { id: jobId };
+  }
 }
 
 export const jobService = new JobService();

@@ -118,6 +118,22 @@ export class JobController {
       next(error);
     }
   }
+
+  async deleteJob(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = req.user!.id;
+      const jobId = req.params.id as string;
+      const deleted = await jobService.deleteJob(userId, jobId);
+
+      res.status(200).json({
+        success: true,
+        message: 'Job deleted successfully',
+        data: deleted,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 export const jobController = new JobController();

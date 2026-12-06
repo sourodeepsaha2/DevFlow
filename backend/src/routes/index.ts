@@ -39,6 +39,7 @@ router.get('/api', (_req, res) => {
         getLogs: 'GET /api/jobs/:id/logs',
         retry: 'POST /api/jobs/:id/retry',
         cancel: 'POST /api/jobs/:id/cancel',
+        delete: 'DELETE /api/jobs/:id',
       },
       monitoring: {
         stats: 'GET /api/monitoring/stats',

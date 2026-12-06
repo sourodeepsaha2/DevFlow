@@ -61,4 +61,11 @@ router.post(
   (req, res, next) => jobController.cancelJob(req, res, next)
 );
 
+// DELETE /api/jobs/:id — Permanently delete a terminal job
+router.delete(
+  '/:id',
+  validate({ params: jobIdParamSchema }),
+  (req, res, next) => jobController.deleteJob(req, res, next)
+);
+
 export const jobRoutes = router;
