@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import { env } from './config/env';
 import { requestIdMiddleware } from './middleware/requestId.middleware';
+import { securityHeaders } from './middleware/security.middleware';
 import { requestLogger } from './middleware/requestLogger.middleware';
 import { errorHandler } from './middleware/error.middleware';
 import { appRouter } from './routes';
@@ -36,6 +37,8 @@ export function isOriginAllowed(requestOrigin: string | undefined, rawCorsOrigin
 export function createApp(): express.Application {
   const app = express();
 
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
   app.use(requestIdMiddleware);
 
   // Middleware: Flexible CORS for production (supports comma-separated origins, wildcards, trailing slashes, or *)
