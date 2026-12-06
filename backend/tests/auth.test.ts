@@ -121,4 +121,31 @@ describe('Authentication APIs (/api/auth)', () => {
       expect(res.body.error.message).toContain('Invalid email or password');
     });
   });
+
+  describe('GET /api/auth/me', () => {
+    it('should return current authenticated user profile', async () => {
+      const loginRes = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: testUser.email,
+          password: testUser.password,
+        });
+
+      const token = loginRes.body.data.token;
+      const res = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${token}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data.email).toBe(testUser.email);
+      expect(res.body.data).not.toHaveProperty('password');
+    });
+
+    it('should reject unauthenticated requests to /api/auth/me with 401', async () => {
+      const res = await request(app).get('/api/auth/me');
+      expect(res.status).toBe(401);
+      expect(res.body.success).toBe(false);
+    });
+  });
 });
