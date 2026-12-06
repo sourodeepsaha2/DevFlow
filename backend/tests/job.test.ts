@@ -349,4 +349,73 @@ describe('Job Management APIs (/api/jobs)', () => {
       expect(res.body.success).toBe(false);
     });
   });
+
+  describe('GET /api/jobs?search= & DELETE /api/jobs/:id', () => {
+    it('should filter jobs case-insensitively by server-side search query', async () => {
+      const uniqueTag = `SearchTarget_${Date.now()}`;
+      const createRes = await request(app)
+        .post('/api/jobs')
+        .set('Authorization', `Bearer ${userAToken}`)
+        .send({ name: `Pipeline ${uniqueTag} Job`, priority: JobPriority.NORMAL });
+
+      expect(createRes.status).toBe(201);
+
+      const searchRes = await request(app)
+        .get(`/api/jobs?search=${uniqueTag.toLowerCase()}`)
+        .set('Authorization', `Bearer ${userAToken}`);
+
+      expect(searchRes.status).toBe(200);
+      expect(searchRes.body.data.length).toBe(1);
+      expect(searchRes.body.data[0].id).toBe(createRes.body.data.id);
+    });
+
+    it('should reject deleting an active QUEUED job and allow deleting a COMPLETED job', async () => {
+      const createRes = await request(app)
+        .post('/api/jobs')
+        .set('Authorization', `Bearer ${userAToken}`)
+        .send({ name: 'Deletable Lifecycle Job', priority: JobPriority.LOW });
+
+      const jobId = createRes.body.data.id;
+
+      // Ensure active QUEUED status cannot be deleted
+      await prisma.job.update({
+        where: { id: jobId },
+        data: { status: JobStatus.QUEUED },
+      });
+
+      const activeDeleteRes = await request(app)
+        .delete(`/api/jobs/${jobId}`)
+        .set('Authorization', `Bearer ${userAToken}`);
+
+      expect(activeDeleteRes.status).toBe(400);
+      expect(activeDeleteRes.body.success).toBe(false);
+
+      // Transition to terminal COMPLETED state
+      await prisma.job.update({
+        where: { id: jobId },
+        data: { status: JobStatus.COMPLETED, completedAt: new Date() },
+      });
+
+      // Another user cannot delete it
+      const forbiddenRes = await request(app)
+        .delete(`/api/jobs/${jobId}`)
+        .set('Authorization', `Bearer ${userBToken}`);
+      expect(forbiddenRes.status).toBe(403);
+
+      // Owner can delete terminal job
+      const deleteRes = await request(app)
+        .delete(`/api/jobs/${jobId}`)
+        .set('Authorization', `Bearer ${userAToken}`);
+
+      expect(deleteRes.status).toBe(200);
+      expect(deleteRes.body.success).toBe(true);
+      expect(deleteRes.body.data.id).toBe(jobId);
+
+      // Verify job no longer exists
+      const getAfterDelete = await request(app)
+        .get(`/api/jobs/${jobId}`)
+        .set('Authorization', `Bearer ${userAToken}`);
+      expect(getAfterDelete.status).toBe(404);
+    });
+  });
 });
