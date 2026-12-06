@@ -13,6 +13,7 @@ import { JobsListPage } from './pages/JobsListPage';
 import { JobCreatePage } from './pages/JobCreatePage';
 import { JobDetailsPage } from './pages/JobDetailsPage';
 import { MonitoringPage } from './pages/MonitoringPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -93,7 +94,7 @@ export function App() {
               </Route>
 
               {/* Fallback Catch-all Route */}
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </ToastProvider>
         </AuthProvider>
