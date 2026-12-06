@@ -9,7 +9,7 @@ import { Modal } from '../components/common/Modal';
 import { TableSkeleton } from '../components/common/Skeleton';
 import { jobService } from '../services/job.service';
 import { useToast } from '../context/ToastContext';
-import { Job } from '../../src/types/api';
+import { Job } from '../types/api';
 import {
   Search,
   PlusCircle,
@@ -18,6 +18,7 @@ import {
   ChevronRight,
   Layers,
   Calendar,
+  X,
 } from 'lucide-react';
 
 export const JobsListPage: React.FC = () => {
@@ -33,6 +34,7 @@ export const JobsListPage: React.FC = () => {
   });
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
 
@@ -44,6 +46,13 @@ export const JobsListPage: React.FC = () => {
   const [retryModalJob, setRetryModalJob] = useState<Job | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const fetchJobs = useCallback(
     async (page = pagination.page, isManual = false) => {
       if (isManual) setIsRefreshing(true);
@@ -53,6 +62,7 @@ export const JobsListPage: React.FC = () => {
           limit: pagination.limit,
           status: statusFilter === 'ALL' ? undefined : statusFilter,
           priority: priorityFilter === 'ALL' ? undefined : priorityFilter,
+          search: debouncedSearch || undefined,
         });
 
         setJobs(res.jobs);
@@ -66,12 +76,22 @@ export const JobsListPage: React.FC = () => {
         if (isManual) setIsRefreshing(false);
       }
     },
-    [pagination.page, pagination.limit, statusFilter, priorityFilter, toastError]
+    [pagination.page, pagination.limit, statusFilter, priorityFilter, debouncedSearch, toastError]
   );
 
   useEffect(() => {
     fetchJobs(1);
-  }, [statusFilter, priorityFilter]);
+  }, [statusFilter, priorityFilter, debouncedSearch]);
+
+  const hasActiveFilters =
+    Boolean(search.trim()) || statusFilter !== 'ALL' || priorityFilter !== 'ALL';
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setStatusFilter('ALL');
+    setPriorityFilter('ALL');
+  };
 
   const handleRetryConfirm = async () => {
     if (!retryModalJob) return;
@@ -178,6 +198,17 @@ export const JobsListPage: React.FC = () => {
                 <option value="LOW">Low</option>
               </select>
             </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-mono text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/15 border border-amber-500/20 rounded-lg transition-colors shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                Reset
+              </button>
+            )}
           </div>
         </div>
 
