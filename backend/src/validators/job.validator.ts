@@ -21,6 +21,11 @@ export const getJobsQuerySchema = z.object({
     .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10) || 10)) : 10)),
   status: z.nativeEnum(JobStatus).optional(),
   priority: z.nativeEnum(JobPriority).optional(),
+  search: z
+    .string()
+    .trim()
+    .max(200, 'Search query cannot exceed 200 characters')
+    .optional(),
 });
 
 export const jobIdParamSchema = z.object({

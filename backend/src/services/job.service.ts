@@ -269,10 +269,20 @@ export class JobService {
     const limit = query.limit || 10;
     const skip = (page - 1) * limit;
 
+    const searchTerm = query.search?.trim();
+
     const where: Prisma.JobWhereInput = {
       userId,
       ...(query.status ? { status: query.status } : {}),
       ...(query.priority ? { priority: query.priority } : {}),
+      ...(searchTerm
+        ? {
+            OR: [
+              { name: { contains: searchTerm, mode: 'insensitive' } },
+              { id: { equals: searchTerm } },
+            ],
+          }
+        : {}),
     };
 
     const [jobs, total] = await Promise.all([
