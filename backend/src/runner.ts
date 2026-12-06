@@ -6,8 +6,8 @@ import { logger } from './utils/logger';
  * DevFlow Production Service Runner
  *
  * Runs the API server and the BullMQ Worker as independent OS processes
- * within a single container. This allows 100% free hosting on platforms
- * like Render without requiring a paid Background Worker service.
+ * within a single container. Includes supervised worker auto-respawn with
+ * capped exponential backoff for unexpected crashes.
  *
  * Architecture:
  * - Runner (Coordinator)
@@ -17,44 +17,93 @@ import { logger } from './utils/logger';
 
 logger.info('Starting DevFlow unified production runner...');
 
-// Path to compiled worker
 const workerPath = path.join(__dirname, 'worker.js');
+const MAX_RESTARTS = 5;
+const BASE_RESTART_DELAY_MS = 2000;
+const STABILITY_RESET_MS = 60_000;
+
 let workerProcess: ChildProcess | null = null;
+let isShuttingDown = false;
+let consecutiveRestarts = 0;
+let stabilityTimer: NodeJS.Timeout | null = null;
 
-try {
-  logger.info(`Spawning independent worker process from: ${workerPath}`);
-  workerProcess = fork(workerPath, [], {
-    env: { ...process.env, IS_RUNNER_CHILD: 'true' },
-    stdio: 'inherit',
-  });
+function spawnWorker(): void {
+  if (isShuttingDown) return;
 
-  workerProcess.on('exit', (code, signal) => {
-    if (signal) {
-      logger.warn(`Worker process was terminated by signal: ${signal}`);
-    } else if (code !== 0) {
-      logger.error(`Worker process exited with non-zero exit code: ${code}`);
-    } else {
-      logger.info('Worker process exited cleanly');
-    }
-  });
+  try {
+    logger.info(`Spawning independent worker process from: ${workerPath}`);
+    workerProcess = fork(workerPath, [], {
+      env: { ...process.env, IS_RUNNER_CHILD: 'true' },
+      stdio: 'inherit',
+    });
 
-  workerProcess.on('error', (err) => {
-    logger.error('Worker child process error:', { error: err.message });
-  });
+    // Reset restart counter once worker stays healthy for STABILITY_RESET_MS
+    if (stabilityTimer) clearTimeout(stabilityTimer);
+    stabilityTimer = setTimeout(() => {
+      consecutiveRestarts = 0;
+    }, STABILITY_RESET_MS);
+    stabilityTimer.unref();
 
-  logger.info(`Independent worker process spawned successfully [PID: ${workerProcess.pid}]`);
-} catch (err: any) {
-  logger.error('Failed to spawn worker process:', { error: err.message });
+    workerProcess.on('exit', (code, signal) => {
+      if (stabilityTimer) clearTimeout(stabilityTimer);
+
+      if (isShuttingDown) {
+        logger.info('Worker process exited during graceful shutdown');
+        return;
+      }
+
+      if (signal) {
+        logger.warn(`Worker process was terminated by signal: ${signal}`);
+      } else if (code !== 0) {
+        logger.error(`Worker process exited with non-zero exit code: ${code}`);
+      } else {
+        logger.info('Worker process exited cleanly');
+        return;
+      }
+
+      if (consecutiveRestarts < MAX_RESTARTS) {
+        consecutiveRestarts += 1;
+        const delayMs = Math.min(BASE_RESTART_DELAY_MS * Math.pow(2, consecutiveRestarts - 1), 30_000);
+        logger.warn(
+          `Scheduling worker respawn ${consecutiveRestarts}/${MAX_RESTARTS} in ${delayMs}ms...`
+        );
+        setTimeout(spawnWorker, delayMs).unref();
+      } else {
+        logger.error(
+          `Worker process exceeded max restart attempts (${MAX_RESTARTS}). Manual intervention required.`
+        );
+      }
+    });
+
+    workerProcess.on('error', (err) => {
+      logger.error('Worker child process error:', { error: err.message });
+    });
+
+    logger.info(`Independent worker process spawned successfully [PID: ${workerProcess.pid}]`);
+  } catch (err: any) {
+    logger.error('Failed to spawn worker process:', {
+      error: err.message,
+      stack: err.stack,
+    });
+  }
 }
+
+spawnWorker();
 
 // Start the API server in this process
 import('./server').catch((err) => {
-  logger.error('Failed to start API server:', { error: err.message });
+  logger.error('Failed to start API server:', {
+    error: err.message,
+    stack: err.stack,
+  });
   process.exit(1);
 });
 
 // Graceful shutdown handling
 const handleShutdown = (signal: string) => {
+  isShuttingDown = true;
+  if (stabilityTimer) clearTimeout(stabilityTimer);
+
   logger.info(`Runner received ${signal}. Propagating shutdown to child processes...`);
 
   if (workerProcess && !workerProcess.killed) {
