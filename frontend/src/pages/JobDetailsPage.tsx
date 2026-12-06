@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link, useOutletContext } from 'react-router-dom';
+import { useParams, Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { Header } from '../components/layout/Header';
 import { Card } from '../components/common/Card';
 import { Badge } from '../components/common/Badge';
@@ -15,6 +15,7 @@ import {
   ArrowLeft,
   RefreshCw,
   Ban,
+  Trash2,
   Clock,
   AlertOctagon,
   Copy,
@@ -24,6 +25,7 @@ import {
 
 export const JobDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { onOpenMobile } = (useOutletContext() as any) || {};
   const { success, error: toastError } = useToast();
 
@@ -32,10 +34,12 @@ export const JobDetailsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
 
   // Action Modals
   const [isRetryOpen, setIsRetryOpen] = useState(false);
   const [isCancelOpen, setIsCancelOpen] = useState(false);
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState(false);
 
   const fetchJobData = useCallback(
@@ -86,6 +90,13 @@ export const JobDetailsPage: React.FC = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleCopyJobId = () => {
+    if (!job?.id) return;
+    navigator.clipboard.writeText(job.id);
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2000);
+  };
+
   const handleRetryConfirm = async () => {
     if (!job) return;
     try {
@@ -116,6 +127,21 @@ export const JobDetailsPage: React.FC = () => {
     }
   };
 
+  const handleDeleteConfirm = async () => {
+    if (!job) return;
+    try {
+      setIsActionLoading(true);
+      await jobService.deleteJob(job.id);
+      success('Job Deleted', `Job ${job.name} and its logs were permanently removed.`);
+      setIsDeleteOpen(false);
+      navigate('/jobs', { replace: true });
+    } catch (err: any) {
+      toastError('Deletion Failed', err.message);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
   // Execution Duration calculation
   let executionDurationMs: number | null = null;
   if (job?.startedAt) {
@@ -128,6 +154,8 @@ export const JobDetailsPage: React.FC = () => {
   const canRetry = job?.status === 'FAILED';
   const canCancel =
     job?.status === 'PENDING' || job?.status === 'QUEUED' || job?.status === 'RETRYING';
+  const canDelete =
+    job?.status === 'COMPLETED' || job?.status === 'FAILED' || job?.status === 'CANCELLED';
 
   if (isLoading) {
     return (
@@ -197,6 +225,17 @@ export const JobDetailsPage: React.FC = () => {
                 Cancel Job
               </Button>
             )}
+
+            {canDelete && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => setIsDeleteOpen(true)}
+                icon={<Trash2 className="w-4 h-4" />}
+              >
+                Delete
+              </Button>
+            )}
           </div>
         }
       />
@@ -236,9 +275,23 @@ export const JobDetailsPage: React.FC = () => {
             {/* Metadata Card */}
             <Card title="Job Metadata">
               <dl className="space-y-3 text-xs font-mono">
-                <div className="flex items-start justify-between py-1.5 border-b border-stone-800/60">
-                  <dt className="text-stone-500">Job UUID</dt>
-                  <dd className="text-stone-200 select-all font-semibold">{job.id}</dd>
+                <div className="flex items-center justify-between gap-2 py-1.5 border-b border-stone-800/60">
+                  <dt className="text-stone-500 shrink-0">Job UUID</dt>
+                  <dd className="text-stone-200 font-semibold flex items-center gap-1.5 min-w-0">
+                    <span className="truncate select-all">{job.id}</span>
+                    <button
+                      type="button"
+                      onClick={handleCopyJobId}
+                      title="Copy Job UUID"
+                      className="text-stone-400 hover:text-amber-400 transition-colors shrink-0"
+                    >
+                      {copiedId ? (
+                        <Check className="w-3.5 h-3.5 text-amber-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </dd>
                 </div>
 
                 {job.idempotencyKey && (
@@ -339,6 +392,17 @@ export const JobDetailsPage: React.FC = () => {
         confirmText="Cancel Job"
         confirmVariant="danger"
         onConfirm={handleCancelConfirm}
+        isLoading={isActionLoading}
+      />
+
+      <Modal
+        isOpen={isDeleteOpen}
+        onClose={() => setIsDeleteOpen(false)}
+        title="Delete Job Permanently"
+        description={`Permanently delete '${job.name}' and all of its execution logs? This action cannot be undone.`}
+        confirmText="Delete Permanently"
+        confirmVariant="danger"
+        onConfirm={handleDeleteConfirm}
         isLoading={isActionLoading}
       />
     </div>
