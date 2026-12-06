@@ -29,6 +29,7 @@ router.get('/api', (_req, res) => {
       auth: {
         register: 'POST /api/auth/register',
         login: 'POST /api/auth/login',
+        me: 'GET /api/auth/me',
       },
       jobs: {
         create: 'POST /api/jobs',

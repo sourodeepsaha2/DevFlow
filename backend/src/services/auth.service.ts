@@ -82,6 +82,24 @@ export class AuthService {
       token,
     };
   }
+
+  async getProfile(userId: string): Promise<UserResponse> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        createdAt: true,
+      },
+    });
+
+    if (!user) {
+      throw new UnauthorizedError('Authenticated user no longer exists.');
+    }
+
+    return user;
+  }
 }
 
 export const authService = new AuthService();
