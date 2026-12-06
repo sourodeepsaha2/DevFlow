@@ -1,4 +1,4 @@
-import { get, post } from './api';
+import { get, post, del } from './api';
 import {
   ApiResponse,
   CreateJobInput,
@@ -13,6 +13,7 @@ export interface GetJobsParams {
   limit?: number;
   status?: string;
   priority?: string;
+  search?: string;
 }
 
 export const jobService = {
@@ -22,6 +23,7 @@ export const jobService = {
     if (params.limit) query.set('limit', params.limit.toString());
     if (params.status) query.set('status', params.status);
     if (params.priority) query.set('priority', params.priority);
+    if (params.search && params.search.trim()) query.set('search', params.search.trim());
 
     const queryString = query.toString();
     const url = `/api/jobs${queryString ? `?${queryString}` : ''}`;
@@ -65,6 +67,11 @@ export const jobService = {
 
   async cancelJob(id: string): Promise<Job> {
     const res = await post<ApiResponse<Job>>(`/api/jobs/${id}/cancel`);
+    return res.data;
+  },
+
+  async deleteJob(id: string): Promise<{ id: string }> {
+    const res = await del<ApiResponse<{ id: string }>>(`/api/jobs/${id}`);
     return res.data;
   },
 };

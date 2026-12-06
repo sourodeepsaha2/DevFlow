@@ -1,4 +1,4 @@
-import { post, setToken, removeToken, getToken } from './api';
+import { get, post, setToken, removeToken, getToken } from './api';
 import { ApiResponse, User } from '../types/api';
 
 const USER_KEY = 'devflow_auth_user';
@@ -30,6 +30,12 @@ export const authService = {
     setToken(data.token);
     localStorage.setItem(USER_KEY, JSON.stringify(data.user));
     return data;
+  },
+
+  async getMe(): Promise<User> {
+    const res = await get<ApiResponse<User>>('/api/auth/me');
+    localStorage.setItem(USER_KEY, JSON.stringify(res.data));
+    return res.data;
   },
 
   logout(): void {

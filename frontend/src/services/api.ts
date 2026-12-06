@@ -86,3 +86,7 @@ export async function post<T>(url: string, body?: any, headers?: Record<string, 
     headers,
   });
 }
+
+export async function del<T>(url: string): Promise<T> {
+  return request<T>(url, { method: 'DELETE' });
+}
