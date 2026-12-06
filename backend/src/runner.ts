@@ -88,16 +88,18 @@ function spawnWorker(): void {
   }
 }
 
-spawnWorker();
-
-// Start the API server in this process
-import('./server').catch((err) => {
-  logger.error('Failed to start API server:', {
-    error: err.message,
-    stack: err.stack,
+// Start the API server FIRST so cloud health checks / port scans detect the open port immediately
+import('./server')
+  .then(() => {
+    spawnWorker();
+  })
+  .catch((err) => {
+    logger.error('Failed to start API server:', {
+      error: err.message,
+      stack: err.stack,
+    });
+    process.exit(1);
   });
-  process.exit(1);
-});
 
 // Graceful shutdown handling
 const handleShutdown = (signal: string) => {

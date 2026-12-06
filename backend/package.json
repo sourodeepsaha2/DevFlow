@@ -10,13 +10,14 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "start:prod": "node dist/runner.js",
-    "render:start": "prisma migrate deploy && node dist/runner.js",
+    "render:start": "node dist/runner.js",
     "worker:start": "node dist/worker.js",
     "test": "vitest run --fileParallelism=false",
     "test:watch": "vitest",
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:db:push": "prisma db push"
   },
   "dependencies": {

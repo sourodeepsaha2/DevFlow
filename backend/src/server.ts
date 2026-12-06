@@ -5,8 +5,8 @@ import { disconnectDatabase } from './config/database';
 import { disconnectRedis } from './config/redis';
 import { closeJobQueue } from './queues/job.queue';
 
-const server = app.listen(env.PORT, () => {
-  logger.info(`DevFlow API server is running on port ${env.PORT} [${env.NODE_ENV}]`);
+const server = app.listen(env.PORT, '0.0.0.0', () => {
+  logger.info(`DevFlow API server is running on 0.0.0.0:${env.PORT} [${env.NODE_ENV}]`);
   logger.info(`Health check available at http://localhost:${env.PORT}/health`);
 });
 
