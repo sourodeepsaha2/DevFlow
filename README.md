@@ -234,21 +234,25 @@ Configured in `.env` (or `.env.example` template):
 ## API Reference
 
 ### Authentication
-- `POST /api/auth/register` — Register a new developer account
-- `POST /api/auth/login` — Authenticate and receive a signed JWT token
+- `POST /api/auth/register` — Register a new developer account *(rate-limited)*
+- `POST /api/auth/login` — Authenticate and receive a signed JWT token *(rate-limited)*
+- `GET /api/auth/me` — Retrieve the currently authenticated user profile
 
 ### Jobs
 - `POST /api/jobs` — Enqueue a new background job (supports `idempotencyKey`, `scheduledAt`, `priority`, `maxAttempts`)
-- `GET /api/jobs` — List user jobs (supports `page`, `limit`, `status`, `priority`)
+- `GET /api/jobs` — List user jobs (supports `page`, `limit`, `status`, `priority`, `search`)
 - `GET /api/jobs/stats` — Retrieve aggregated job counts grouped by status for the authenticated user
 - `GET /api/jobs/:id` — Retrieve a single job by UUID (user-scoped)
 - `GET /api/jobs/:id/logs` — Retrieve chronological execution audit logs for a job
 - `POST /api/jobs/:id/retry` — Manually retry an eligible `FAILED` job
 - `POST /api/jobs/:id/cancel` — Cancel an eligible `PENDING`, `QUEUED`, or `RETRYING` job
+- `DELETE /api/jobs/:id` — Permanently delete a terminal job (`COMPLETED`, `FAILED`, or `CANCELLED`) and its logs
 
-### Monitoring & Health
+### Monitoring, Security & Observability
 - `GET /api/monitoring/stats` — Real-time telemetry (BullMQ queue counts, active worker instances, system latencies)
 - `GET /health` — Infrastructure health check (PostgreSQL and Redis connectivity & response latencies)
+- **Correlation Tracing**: Every request/response carries an `X-Request-Id` header propagated into logs and error payloads
+- **Security Hardening**: Baseline HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), disabled `X-Powered-By`, sliding-window auth rate limiting, and normalized CORS matching
 
 ---
 
@@ -354,14 +358,15 @@ npm run test:backend
 **Test Suite Coverage:**
 ```
  ✓ tests/health.test.ts (3 tests)
- ✓ tests/auth.test.ts (7 tests)
- ✓ tests/job.test.ts (18 tests)
+ ✓ tests/auth.test.ts (9 tests)
+ ✓ tests/job.test.ts (20 tests)
  ✓ tests/queue.test.ts (6 tests)
  ✓ tests/reliability.test.ts (8 tests)
  ✓ tests/e2e-acceptance.test.ts (7 tests)
+ ✓ tests/security.test.ts (8 tests)
 
- Test Files  6 passed (6)
-      Tests  49 passed (49)
+ Test Files  7 passed (7)
+      Tests  61 passed (61)
 ```
 
 ---
